@@ -25,7 +25,7 @@ Pose detection uses [MediaPipe Pose Landmarker](https://ai.google.dev/edge/media
 
 ## Tech stack
 
-React 19, TypeScript, Vite, `@mediapipe/tasks-vision`, plain CSS.
+React 19, TypeScript, Vite, `@mediapipe/tasks-vision`, plain CSS. Fonts: Prata and Oswald, self-hosted with Fontsource.
 
 ## Run locally
 

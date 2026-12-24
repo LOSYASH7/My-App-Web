@@ -28,6 +28,13 @@ const ru = {
   start: 'Начать игру',
   restart: 'Сыграть ещё',
   stop: 'Остановить',
+  startShort: 'Старт',
+  stopShort: 'Стоп',
+  restartShort: 'Ещё',
+  time: 'Время',
+  rounds: 'Раунды',
+  cameraOff: 'Камера выключена',
+  pressStart: 'Нажмите «Старт»',
   getReady: 'Приготовьтесь',
   command: 'Команда',
   round: 'Раунд',
@@ -43,12 +50,6 @@ const ru = {
   finished: 'Игра окончена',
   result: (score: number, total: number) => `Вы повторили ${score} из ${total} поз`,
   newBest: 'Новый рекорд!',
-  howTo: 'Как играть',
-  howToSteps: [
-    'Встаньте в 1,5–2 метрах от камеры.',
-    'Повторите позу из задания и задержитесь на полсекунды.',
-    `10 раундов по 10 секунд. Чем больше поз, тем больше очков.`,
-  ],
   noPerson: 'Не видим вас в кадре',
 };
 
@@ -78,6 +79,13 @@ const en: typeof ru = {
   start: 'Start game',
   restart: 'Play again',
   stop: 'Stop',
+  startShort: 'Start',
+  stopShort: 'Stop',
+  restartShort: 'Again',
+  time: 'Time',
+  rounds: 'Rounds',
+  cameraOff: 'Camera is off',
+  pressStart: 'Press Start',
   getReady: 'Get ready',
   command: 'Your move',
   round: 'Round',
@@ -93,12 +101,6 @@ const en: typeof ru = {
   finished: 'Game over',
   result: (score: number, total: number) => `You matched ${score} of ${total} poses`,
   newBest: 'New best!',
-  howTo: 'How to play',
-  howToSteps: [
-    'Stand 1.5 to 2 metres away from the camera.',
-    'Copy the pose on screen and hold it for half a second.',
-    '10 rounds, 10 seconds each. Every matched pose scores a point.',
-  ],
   noPerson: "We can't see you",
 };
 

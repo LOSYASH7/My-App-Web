@@ -14,13 +14,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <img src="/favicon.svg" alt="" width={36} height={36} />
-          <div>
-            <h1>{t.title}</h1>
-            <p>{t.subtitle}</p>
-          </div>
+      <header className="masthead">
+        <div className="masthead__title">
+          <h1>{t.title}</h1>
+          <p>{t.subtitle}</p>
         </div>
         <div className="lang" role="group" aria-label="Language">
           {(['ru', 'en'] as const).map((code) => (
@@ -38,23 +35,7 @@ export default function App() {
 
       <main>
         <PoseGame t={t} />
-
-        <section className="howto">
-          <h2>{t.howTo}</h2>
-          <ol>
-            {t.howToSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </section>
       </main>
-
-      <footer className="footer">
-        React · TypeScript ·{' '}
-        <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker">
-          MediaPipe Pose
-        </a>
-      </footer>
     </div>
   );
 }

@@ -6,6 +6,8 @@ import {
   type NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
 import { COMMANDS, checkPose, pickNext, type PoseCommand } from '../game/poses';
+import { Pictogram } from '../game/pictograms';
+import { ApertureDial, ShutterDial } from './Dials';
 import type { Strings } from '../game/i18n';
 
 const MODEL_URL =
@@ -31,6 +33,7 @@ interface Game {
   command: PoseCommand | null;
   phaseEnds: number;
   holdSince: number | null;
+  results: boolean[];
 }
 
 interface Snapshot {
@@ -41,6 +44,7 @@ interface Snapshot {
   timeLeft: number;
   hold: number;
   visibility: Visibility;
+  results: boolean[];
 }
 
 const IDLE_GAME: Game = {
@@ -50,6 +54,7 @@ const IDLE_GAME: Game = {
   command: null,
   phaseEnds: 0,
   holdSince: null,
+  results: [],
 };
 
 const readBest = () => Number(localStorage.getItem('bestScore')) || 0;
@@ -88,6 +93,7 @@ export default function PoseGame({ t }: { t: Strings }) {
     timeLeft: ROUND_MS / 1000,
     hold: 0,
     visibility: 'ok',
+    results: [],
   });
 
   // Load the pose model once.
@@ -149,13 +155,14 @@ export default function PoseGame({ t }: { t: Strings }) {
     setNewBest(false);
     gameRef.current = {
       ...IDLE_GAME,
+      results: [],
       phase: 'countdown',
       phaseEnds: performance.now() + COUNTDOWN_MS,
     };
   }, []);
 
   const stopGame = useCallback(() => {
-    gameRef.current = { ...IDLE_GAME };
+    gameRef.current = { ...IDLE_GAME, results: [] };
   }, []);
 
   // Main loop: detect the pose, draw the skeleton and move the game forward.
@@ -197,14 +204,14 @@ export default function PoseGame({ t }: { t: Strings }) {
         if (landmarks) {
           const good = gameRef.current.phase === 'success';
           drawer.drawConnectors(landmarks, PoseLandmarker.POSE_CONNECTIONS, {
-            color: good ? '#4ade80' : 'rgba(255, 255, 255, 0.85)',
-            lineWidth: 4,
+            color: good ? '#9fdc8f' : 'rgba(240, 232, 214, 0.9)',
+            lineWidth: 3,
           });
           drawer.drawLandmarks(landmarks, {
-            color: good ? '#16a34a' : '#f97316',
-            fillColor: good ? '#4ade80' : '#fdba74',
-            lineWidth: 2,
-            radius: 4,
+            color: good ? '#4f8f45' : '#8a6a32',
+            fillColor: good ? '#9fdc8f' : '#d9b46a',
+            lineWidth: 1.5,
+            radius: 3.5,
           });
         }
       }
@@ -222,6 +229,7 @@ export default function PoseGame({ t }: { t: Strings }) {
           g.holdSince ??= now;
           if (now - g.holdSince >= HOLD_MS) {
             g.score += 1;
+            g.results.push(true);
             g.phase = 'success';
             g.phaseEnds = now + FEEDBACK_MS;
           }
@@ -230,6 +238,7 @@ export default function PoseGame({ t }: { t: Strings }) {
         }
         if (g.phase === 'playing' && now >= g.phaseEnds) {
           g.phase = 'timeout';
+          g.results.push(false);
           g.phaseEnds = now + FEEDBACK_MS;
         }
       } else if ((g.phase === 'success' || g.phase === 'timeout') && now >= g.phaseEnds) {
@@ -263,6 +272,7 @@ export default function PoseGame({ t }: { t: Strings }) {
               ? 1
               : 0,
         visibility,
+        results: [...g.results],
       };
       const key = JSON.stringify(next);
       if (key !== lastSnap) {
@@ -278,9 +288,18 @@ export default function PoseGame({ t }: { t: Strings }) {
   const command = COMMANDS.find((c) => c.id === snap.commandId) ?? null;
   const inGame = snap.phase !== 'idle' && snap.phase !== 'finished';
   const ready = model === 'ready' && camera === 'on';
-  const timerShare = snap.phase === 'playing' ? snap.timeLeft / (ROUND_MS / 1000) : 0;
   const needsBody =
     command && (command.id === 'squat' || command.id === 'kneeUp' || command.id === 'handsOnHips');
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  const focus =
+    snap.phase === 'success'
+      ? 'good'
+      : snap.phase === 'timeout'
+        ? 'miss'
+        : snap.phase === 'playing' && snap.hold > 0
+          ? 'hold'
+          : 'idle';
 
   const cameraMessage: Partial<Record<CameraState, string>> = {
     denied: t.cameraDenied,
@@ -289,161 +308,192 @@ export default function PoseGame({ t }: { t: Strings }) {
     error: t.cameraError,
   };
 
+  const shutterDisplay =
+    snap.phase === 'playing'
+      ? String(Math.ceil(snap.timeLeft))
+      : snap.phase === 'success'
+        ? '✓'
+        : snap.phase === 'countdown'
+          ? String(snap.timeLeft)
+          : '—';
+
+  const poseText = command
+    ? t.poses[command.id]
+    : snap.phase === 'countdown'
+      ? t.getReady
+      : snap.phase === 'finished'
+        ? t.finished
+        : ready
+          ? t.pressStart
+          : t.cameraOff;
+
   return (
-    <div className="game">
-      <section className={`stage stage--${snap.phase}`}>
-        <div className="stage__mirror">
-          <video ref={videoRef} className="stage__video" playsInline muted />
-          <canvas ref={canvasRef} className="stage__canvas" />
+    <div className="camera">
+      <div className="camera__main">
+        <section className={`viewfinder viewfinder--${snap.phase}`}>
+          <div className="viewfinder__mirror">
+            <video ref={videoRef} className="viewfinder__video" playsInline muted />
+            <canvas ref={canvasRef} className="viewfinder__canvas" />
+          </div>
+
+          {camera === 'on' && (
+            <>
+              <div className="viewfinder__grid" aria-hidden />
+              <div className={`focus focus--${focus}`} aria-hidden />
+
+              <div className="hud hud--top">
+                <span className={`hud__rec ${inGame ? 'is-on' : ''}`}>
+                  {t.round} {pad(snap.round)}/{ROUNDS}
+                </span>
+                <span>
+                  {t.best} {pad(best)}
+                </span>
+              </div>
+
+              <div className="meter" aria-hidden>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <span
+                    key={i}
+                    className={i % 4 === 0 ? 'meter__tick meter__tick--major' : 'meter__tick'}
+                  />
+                ))}
+                <span className="meter__mark" style={{ bottom: `${snap.hold * 100}%` }} />
+              </div>
+
+              <ol className="hud hud--bottom rounds" aria-label={t.rounds}>
+                {Array.from({ length: ROUNDS }, (_, i) => {
+                  const result = snap.results[i];
+                  const state =
+                    result === true
+                      ? 'hit'
+                      : result === false
+                        ? 'miss'
+                        : inGame && i === snap.round - 1
+                          ? 'now'
+                          : 'todo';
+                  return (
+                    <li key={i} className={`rounds__cell rounds__cell--${state}`}>
+                      {i + 1}
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+
+          {camera !== 'on' && (
+            <div className="overlay overlay--cap">
+              <div className="overlay__card">
+                <div className="lens" aria-hidden />
+                <h2>{t.cameraOff}</h2>
+                {cameraMessage[camera] && <p className="overlay__error">{cameraMessage[camera]}</p>}
+                <button
+                  className="btn btn--brass"
+                  onClick={startCamera}
+                  disabled={camera === 'starting'}
+                >
+                  {t.enableCamera}
+                </button>
+                <p className="overlay__hint">{t.cameraHint}</p>
+              </div>
+            </div>
+          )}
+
+          {camera === 'on' && model !== 'ready' && (
+            <div className="overlay">
+              <div className="overlay__card">
+                {model === 'loading' ? (
+                  <>
+                    <div className="spinner" aria-hidden />
+                    <p>{t.loadingModel}</p>
+                  </>
+                ) : (
+                  <p className="overlay__error">{t.modelError}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {snap.phase === 'countdown' && (
+            <div className="overlay overlay--clear">
+              <div className="countdown">
+                <span className="countdown__label">{t.getReady}</span>
+                <span key={snap.timeLeft} className="countdown__number">
+                  {snap.timeLeft}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {(snap.phase === 'success' || snap.phase === 'timeout') && (
+            <div className="overlay overlay--clear">
+              <div className={`flash flash--${snap.phase}`}>
+                {snap.phase === 'success' ? t.success : t.timeout}
+              </div>
+            </div>
+          )}
+
+          {snap.phase === 'finished' && (
+            <div className="overlay">
+              <div className="overlay__card">
+                <h2>{t.finished}</h2>
+                <p className="result">{t.result(snap.score, ROUNDS)}</p>
+                {newBest && <p className="badge">{t.newBest}</p>}
+                <button className="btn btn--brass" onClick={startGame}>
+                  {t.restart}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {snap.phase === 'playing' && snap.visibility !== 'ok' && (
+            <div className="hint">
+              {snap.visibility === 'none'
+                ? t.noPerson
+                : `${t.notVisible} ${needsBody ? t.notVisibleBody : t.notVisibleUpper}`}
+            </div>
+          )}
+        </section>
+
+        <div className={`plate plate--${focus}`} aria-live="polite">
+          <Pictogram pose={command?.id ?? null} className="plate__figure" />
+          <div className="plate__text">
+            <span className="plate__label">{t.command}</span>
+            <strong className="plate__pose">{poseText}</strong>
+            <span className="plate__hold">
+              {snap.phase === 'playing' && snap.hold > 0 ? t.hold : '\u00a0'}
+            </span>
+          </div>
         </div>
+      </div>
 
-        {camera !== 'on' && (
-          <div className="overlay">
-            <div className="overlay__card">
-              <div className="overlay__icon" aria-hidden>
-                📷
-              </div>
-              {cameraMessage[camera] && <p className="overlay__error">{cameraMessage[camera]}</p>}
-              <button
-                className="btn btn--primary"
-                onClick={startCamera}
-                disabled={camera === 'starting'}
-              >
-                {t.enableCamera}
-              </button>
-              <p className="overlay__hint">{t.cameraHint}</p>
-            </div>
-          </div>
-        )}
+      <aside className="deck">
+        <ShutterDial
+          seconds={snap.phase === 'playing' ? snap.timeLeft : ROUND_MS / 1000}
+          total={ROUND_MS / 1000}
+          running={snap.phase === 'playing'}
+          label={t.time}
+          unit={t.seconds}
+          display={shutterDisplay}
+        />
+        <ApertureDial value={snap.score} max={ROUNDS} label={t.score} />
 
-        {camera === 'on' && model !== 'ready' && (
-          <div className="overlay">
-            <div className="overlay__card">
-              {model === 'loading' ? (
-                <>
-                  <div className="spinner" aria-hidden />
-                  <p>{t.loadingModel}</p>
-                </>
-              ) : (
-                <p className="overlay__error">{t.modelError}</p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {snap.phase === 'countdown' && (
-          <div className="overlay overlay--clear">
-            <div className="countdown">
-              <span className="countdown__label">{t.getReady}</span>
-              <span key={snap.timeLeft} className="countdown__number">
-                {snap.timeLeft}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {(snap.phase === 'success' || snap.phase === 'timeout') && (
-          <div className="overlay overlay--clear">
-            <div className={`flash flash--${snap.phase}`}>
-              {snap.phase === 'success' ? `✓ ${t.success}` : `⌛ ${t.timeout}`}
-            </div>
-          </div>
-        )}
-
-        {snap.phase === 'finished' && (
-          <div className="overlay">
-            <div className="overlay__card">
-              <div className="overlay__icon" aria-hidden>
-                🏆
-              </div>
-              <h2>{t.finished}</h2>
-              <p className="result">{t.result(snap.score, ROUNDS)}</p>
-              {newBest && <p className="badge">{t.newBest}</p>}
-              <button className="btn btn--primary" onClick={startGame}>
-                {t.restart}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {snap.phase === 'playing' && snap.visibility !== 'ok' && (
-          <div className="hint">
-            {snap.visibility === 'none'
-              ? t.noPerson
-              : `${t.notVisible} ${needsBody ? t.notVisibleBody : t.notVisibleUpper}`}
-          </div>
-        )}
-      </section>
-
-      <aside className="panel">
-        <div className={`command ${snap.phase === 'success' ? 'command--done' : ''}`}>
-          <span className="command__label">{t.command}</span>
-          <span className="command__emoji" aria-hidden>
-            {command?.emoji ?? '🕺'}
-          </span>
-          <span className="command__text">
-            {command ? t.poses[command.id] : snap.phase === 'countdown' ? t.getReady : '—'}
-          </span>
-          <div className="hold" aria-hidden>
-            <div className="hold__bar" style={{ transform: `scaleX(${snap.hold})` }} />
-          </div>
-          {snap.phase === 'playing' && snap.hold > 0 && (
-            <span className="command__hold">{t.hold}</span>
+        <div className="release">
+          {inGame ? (
+            <button className="shutter shutter--stop" onClick={stopGame} aria-label={t.stop}>
+              {t.stopShort}
+            </button>
+          ) : (
+            <button
+              className="shutter"
+              onClick={startGame}
+              disabled={!ready}
+              aria-label={snap.phase === 'finished' ? t.restart : t.start}
+            >
+              {snap.phase === 'finished' ? t.restartShort : t.startShort}
+            </button>
           )}
         </div>
-
-        <div className="timer">
-          <svg viewBox="0 0 120 120" className="timer__ring" aria-hidden>
-            <circle cx="60" cy="60" r="52" className="timer__track" />
-            <circle
-              cx="60"
-              cy="60"
-              r="52"
-              className={`timer__value ${timerShare < 0.3 ? 'timer__value--low' : ''}`}
-              style={{
-                strokeDashoffset: 2 * Math.PI * 52 * (1 - timerShare),
-                opacity: timerShare > 0 ? 1 : 0,
-              }}
-            />
-          </svg>
-          <div className="timer__text">
-            <strong>
-              {snap.phase === 'playing'
-                ? Math.ceil(snap.timeLeft)
-                : snap.phase === 'success'
-                  ? '✓'
-                  : '–'}
-            </strong>
-            {snap.phase === 'playing' && <span>{t.seconds}</span>}
-          </div>
-        </div>
-
-        <dl className="stats">
-          <div>
-            <dt>{t.round}</dt>
-            <dd>
-              {snap.round}/{ROUNDS}
-            </dd>
-          </div>
-          <div>
-            <dt>{t.score}</dt>
-            <dd className="stats__score">{snap.score}</dd>
-          </div>
-          <div>
-            <dt>{t.best}</dt>
-            <dd>{best}</dd>
-          </div>
-        </dl>
-
-        {inGame ? (
-          <button className="btn btn--ghost" onClick={stopGame}>
-            {t.stop}
-          </button>
-        ) : (
-          <button className="btn btn--primary" onClick={startGame} disabled={!ready}>
-            {snap.phase === 'finished' ? t.restart : t.start}
-          </button>
-        )}
       </aside>
     </div>
   );
